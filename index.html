@@ -74,11 +74,10 @@ async function importExcel(){
   show('importMsg',`Success! Original file saved. ${count} rows imported.`,false);$('excelFile').value='';await refresh()
  }catch(e){show('importMsg',e.message,true)}finally{$('importBtn').disabled=false}
 }
-// Appwrite expects queries as repeated queries[] parameters, not one JSON-encoded queries parameter.
+// Appwrite REST expects each queries[] value to be an escaped JSON query object.
 async function listRows(table,limit=100){
  const params=new URLSearchParams();
- params.append('queries[]',`limit(${limit})`);
- params.append('queries[]','orderDesc("$createdAt")');
+ params.append('queries[]',JSON.stringify({method:'limit',values:[limit]}));
  return api('/tablesdb/'+DB+'/tables/'+table+'/rows?'+params.toString());
 }
 async function refresh(){
