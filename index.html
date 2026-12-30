@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Abdullah Brothers | Warehouse Audit Portal</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+:root{font-family:Inter,Arial,sans-serif;color:#172033;background:#f4f6fa}*{box-sizing:border-box}body{margin:0}.top{background:#14243b;color:#fff;padding:22px 5%;display:flex;justify-content:space-between;align-items:center}.top h1{font-size:20px;margin:0}.wrap{max-width:1120px;margin:28px auto;padding:0 18px}.panel{background:#fff;border:1px solid #e4e8ef;border-radius:14px;padding:22px;margin-bottom:18px;box-shadow:0 4px 18px #14243b0a}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px}.stat{padding:18px;background:#f7f9fc;border-radius:10px}.stat b{display:block;font-size:25px;margin-top:7px}label{display:block;font-size:13px;font-weight:700;margin:12px 0 6px}input,select,button{font:inherit}input,select{width:100%;padding:11px;border:1px solid #ccd4df;border-radius:8px;background:#fff}button{background:#1764d8;color:#fff;border:0;border-radius:8px;padding:11px 17px;font-weight:700;cursor:pointer;margin-top:14px}button.secondary{background:#e9eef7;color:#1c2d46}button:disabled{opacity:.5;cursor:not-allowed}.muted{color:#68758a;font-size:13px}.hidden{display:none}.status{margin-top:12px;padding:11px;border-radius:8px;background:#eef4ff;white-space:pre-wrap}.danger{background:#fff0ef;color:#9b2620}.good{background:#eaf8ef;color:#176b37}.tablewrap{overflow:auto}table{border-collapse:collapse;width:100%;font-size:13px}th,td{text-align:left;padding:10px;border-bottom:1px solid #e8edf3;white-space:nowrap}th{background:#f7f9fc}.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.row>*{flex:1}small{color:#69778c}a{color:#1764d8}
+</style>
+</head>
+<body>
+<header class="top"><h1>Abdullah Brothers — Warehouse Audit Portal</h1><span id="userLabel">Admin sign in</span></header>
+<main class="wrap">
+<section class="panel" id="loginPanel"><h2>Admin Login</h2><p class="muted">Use the Appwrite admin email and password created for this project.</p>
+<div class="grid"><div><label>Email</label><input id="email" type="email" placeholder="admin@example.com"></div><div><label>Password</label><input id="password" type="password" placeholder="Password"></div></div>
+<button id="loginBtn">Sign in</button><div id="loginMsg" class="status hidden"></div></section>
+<section id="appPanel" class="hidden">
+<div class="panel"><div class="row"><div><h2>Dashboard</h2><p class="muted">Imported audit records and original Excel files.</p></div><button class="secondary" id="logoutBtn">Sign out</button></div>
+<div class="grid"><div class="stat">Imported records<b id="recordCount">—</b></div><div class="stat">Companies<b id="companyCount">—</b></div><div class="stat">Uploaded files<b id="fileCount">—</b></div></div></div>
+<div class="panel"><h2>Import Excel Audit</h2><p class="muted">Monthly consolidated audit: company names are read from the Excel. Weekly physical audit: select the exact company before import. INDUS ACUTE and INDUS CHRONIC remain separate companies.</p>
+<label>Report type</label><select id="reportType"><option value="monthly">Monthly consolidated audit</option><option value="weekly">Weekly physical audit</option></select>
+<div id="weeklyCompanyBox" class="hidden"><label>Weekly audit company</label><select id="weeklyCompany"><option>INDUS ACUTE</option><option>INDUS CHRONIC</option><option>Other company (enter below)</option></select><input id="otherCompany" class="hidden" placeholder="Exact company name"></div>
+<label>Audit period (e.g. NOV-2026 or 28-12-2026)</label><input id="period" placeholder="Enter month/week period">
+<label>Select Excel file (.xlsx, .xls, .csv)</label><input id="excelFile" type="file" accept=".xlsx,.xls,.csv">
+<button id="importBtn">Upload original & import rows</button><div id="importMsg" class="status hidden"></div></div>
+<div class="panel"><div class="row"><div><h2>Recent Audit Records</h2><small>Latest 100 records</small></div><button class="secondary" id="refreshBtn">Refresh</button></div><div class="tablewrap"><table><thead><tr><th>Company</th><th>Report</th><th>Period</th><th>Product</th><th>System Qty</th><th>Physical Qty</th><th>Difference</th><th>Remarks</th></tr></thead><tbody id="recordsBody"><tr><td colspan="8">Sign in to load records.</td></tr></tbody></table></div></div>
+</section>
+</main>
+<script>
+const ENDPOINT='https://sgp.cloud.appwrite.io/v1', PROJECT='6b33d45b002e93d6151c', DB='warehouse_audit', RECORDS='audit_records', UPLOADS='audit_uploads', BUCKET='audit_files';
+let sessionHeaders={'X-Appwrite-Project':PROJECT};
+const $=id=>document.getElementById(id);
+function show(id,msg,bad=false){const e=$(id);e.textContent=msg;e.classList.remove('hidden','danger','good');if(bad)e.classList.add('danger');else e.classList.add('good')}
+function hide(id){$(id).classList.add('hidden')}
+async function api(path,opts={}){const r=await fetch(ENDPOINT+path,{...opts,credentials:'include',headers:{'X-Appwrite-Project':PROJECT,'X-Appwrite-Response-Format':'1.6.0',...(opts.headers||{})}});let d={};try{d=await r.json()}catch{}if(!r.ok)throw new Error(d.message||('Appwrite error '+r.status));return d}
+const uid=()=>crypto.randomUUID().replace(/-/g,'').slice(0,36);
+async function login(){try{await api('/account/sessions/email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:$('email').value,password:$('password').value})});$('loginPanel').classList.add('hidden');$('appPanel').classList.remove('hidden');$('userLabel').textContent=$('email').value;await refresh()}catch(e){show('loginMsg',e.message,true)}}
+async function logout(){try{await api('/account/sessions/current',{method:'DELETE'})}catch{}$('appPanel').classList.add('hidden');$('loginPanel').classList.remove('hidden');$('userLabel').textContent='Admin sign in'}
+function val(row,keys){for(const k of keys){const key=Object.keys(row).find(x=>x.trim().toLowerCase()===k.toLowerCase());if(key!==undefined&&row[key]!==''&&row[key]!==null)return row[key]}return null}
+function num(v){if(v===null||v===undefined||v==='')return null;const n=Number(String(v).replace(/,/g,''));return Number.isFinite(n)?n:null}
+function text(v){return v===null||v===undefined?'':String(v).trim()}
+function normalize(row,type,period,weeklyCompany,uploadId){
+ const company=type==='monthly'?text(val(row,['Company','Company Name','Supplier'])):weeklyCompany;
+ const product=text(val(row,type==='monthly'?['Product Description','Product','Item Description']:['Product','Product Description','Item']));
+ const sys=num(val(row,['SYS QTY','System Qty','System Quantity','Book Qty']));
+ const phy=num(val(row,type==='monthly'?['PHY QTY','Physical Qty','Physical']:['Physical','PHY QTY','Physical Qty']));
+ const diff=num(val(row,['DIFF','Difference','Difference Qty'])) ?? ((sys!==null&&phy!==null)?phy-sys:null);
+ return {upload_id:uploadId,company_name:company,report_type:type,audit_period:period,product_code:text(val(row,['Code','Product Code','Item Code']))||null,product_name:product||null,pack_size:text(val(row,['Pack Size','Packing']))||null,batch_number:text(val(row,['Batch','Batch Number']))||null,expiry_date:text(val(row,['Expiry','Expiry Date']))||null,tp:num(val(row,['T.P','TP','Trade Price'])) ,system_qty:sys,physical_qty:phy,boxes:num(val(row,['Boxes'])),difference_qty:diff,difference_value:num(val(row,['VALUE','Difference Value','Value'])),remarks:text(val(row,['REMARKS','Remarks','Remark']))||null,audit_date:period};
+}
+async function uploadFile(file){const fd=new FormData();fd.append('file',file);fd.append('fileId',uid());return api('/storage/buckets/'+BUCKET+'/files',{method:'POST',body:fd})}
+async function createRow(table,data){return api('/tablesdb/'+DB+'/tables/'+table+'/rows',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rowId:uid(),data})})}
+async function importExcel(){const file=$('excelFile').files[0],type=$('reportType').value,period=$('period').value.trim();if(!file||!period){show('importMsg','Excel file aur audit period dono required hain.',true);return}
+let company='';if(type==='weekly'){company=$('weeklyCompany').value;if(company==='Other company (enter below)')company=$('otherCompany').value.trim();if(!company){show('importMsg','Weekly audit ke liye company name required hai.',true);return}}
+$('importBtn').disabled=true;show('importMsg','Uploading original file and reading Excel…');
+try{const uploaded=await uploadFile(file);const wb=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:false});const sheet=wb.Sheets[wb.SheetNames[0]];const rows=XLSX.utils.sheet_to_json(sheet,{defval:null});if(!rows.length)throw new Error('Excel sheet mein data rows nahi milin.');
+const uploadId=uid();await createRow(UPLOADS,{report_type:type,audit_period:period,file_id:uploaded.$id,original_filename:file.name,uploaded_at:new Date().toISOString(),status:'imported'});
+let count=0;for(const row of rows){const data=normalize(row,type,period,company,uploadId);if(!data.company_name||!data.product_name)continue;await createRow(RECORDS,data);count++}
+if(!count)throw new Error('Rows read huin lekin company/product columns map nahi huay. Excel headers check karein.');
+show('importMsg',`Success! Original file saved. ${count} rows imported.`,false);$('excelFile').value='';await refresh()
+}catch(e){show('importMsg',e.message,true)}finally{$('importBtn').disabled=false}}
+async function listRows(table,limit=100){const q=new URLSearchParams({queries:JSON.stringify([`limit(${limit})`,`orderDesc("$createdAt")`])});return api('/tablesdb/'+DB+'/tables/'+table+'/rows?'+q.toString())}
+async function refresh(){try{const [r,u]=await Promise.all([listRows(RECORDS,100),listRows(UPLOADS,100)]);const rows=r.rows||[];$('recordCount').textContent=r.total??rows.length;$('fileCount').textContent=u.total??(u.rows||[]).length;$('companyCount').textContent=new Set(rows.map(x=>x.company_name).filter(Boolean)).size;const body=$('recordsBody');body.innerHTML='';for(const x of rows.slice(0,100)){const tr=document.createElement('tr');[x.company_name,x.report_type,x.audit_period,x.product_name,x.system_qty,x.physical_qty,x.difference_qty,x.remarks].forEach(v=>{const td=document.createElement('td');td.textContent=v??'—';tr.appendChild(td)});body.appendChild(tr)}if(!rows.length)body.innerHTML='<tr><td colspan="8">No audit records imported yet.</td></tr>'}catch(e){console.error(e);show('importMsg','Records load nahi huay: '+e.message,true)}}
+$('loginBtn').onclick=login;$('logoutBtn').onclick=logout;$('importBtn').onclick=importExcel;$('refreshBtn').onclick=refresh;
+$('reportType').onchange=()=>{$('weeklyCompanyBox').classList.toggle('hidden',$('reportType').value!=='weekly')};
+$('weeklyCompany').onchange=()=>{$('otherCompany').classList.toggle('hidden',$('weeklyCompany').value!=='Other company (enter below)')};
+</script>
+</body></html>
